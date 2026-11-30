@@ -2,12 +2,11 @@
 import { useEffect, useState, useRef } from "react";
 
 interface Task {
-  id: string; name: string; status: string; priority: number;
-  url: string; dueDate: number | null; tags: string[]; assignee: string | null;
+  id: string; name: string; status: string; priority: number; dueDate: number | null;
 }
 interface Project {
   id: string; name: string; description: string; color: string; icon: string;
-  url: string; repo: string; stack: string[]; version: string; build: string;
+  stack: string[]; version: string; build: string;
   commit: string; status: "production" | "wip"; tasks: Task[]; error?: string;
 }
 
@@ -127,8 +126,7 @@ function TaskRow({ task }: { task: Task }) {
   const done = isDoneStatus(task.status);
   const priorityColor = ["","#ff453a","#ff9f0a","#0a84ff","rgba(255,255,255,0.3)"][task.priority] ?? "rgba(255,255,255,0.3)";
   return (
-    <a href={task.url} target="_blank" rel="noopener"
-      className="flex items-start gap-3 px-4 py-3 rounded-2xl transition-all duration-200 hover:bg-white/10 group/task">
+    <div className="flex items-start gap-3 px-4 py-3 rounded-2xl">
       <div className="mt-0.5 w-2 h-2 rounded-full flex-shrink-0 mt-1.5"
         style={{ background: done ? "rgba(48,209,88,0.6)" : priorityColor }} />
       <div className="flex-1 min-w-0">
@@ -147,8 +145,7 @@ function TaskRow({ task }: { task: Task }) {
           )}
         </div>
       </div>
-      <span className="text-white/20 group-hover/task:text-white/50 transition-colors text-sm">↗</span>
-    </a>
+    </div>
   );
 }
 
@@ -188,15 +185,6 @@ function ProjectCard({ project }: { project: Project }) {
           </div>
           <div className="flex flex-col items-end gap-2 flex-shrink-0">
             <StatusBadge status={project.status} />
-            <a href={project.url} target="_blank"
-              className="text-sm font-medium px-3 py-1 rounded-xl transition-all hover:bg-white/15"
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                color: "rgba(255,255,255,0.7)",
-              }}>
-              App ↗
-            </a>
           </div>
         </div>
 
@@ -331,7 +319,7 @@ function Background() {
 }
 
 // ── Glass nav header ───────────────────────────────────────────────────────
-function Header({ lastUpdate, countdown }: { lastUpdate: string | null; countdown: number }) {
+function Header({ lastUpdate }: { lastUpdate: string | null }) {
   return (
     <header className="sticky top-0 z-50"
       style={{
@@ -375,33 +363,6 @@ function Header({ lastUpdate, countdown }: { lastUpdate: string | null; countdow
               </span>
             </div>
           )}
-
-          {/* Countdown ring */}
-          <div className="relative w-8 h-8">
-            <svg className="w-8 h-8 -rotate-90" viewBox="0 0 32 32">
-              <circle cx="16" cy="16" r="13" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2" />
-              <circle cx="16" cy="16" r="13" fill="none" stroke="#E5690F" strokeWidth="2"
-                strokeDasharray={`${2 * Math.PI * 13}`}
-                strokeDashoffset={`${2 * Math.PI * 13 * (countdown / 60)}`}
-                strokeLinecap="round"
-                style={{ transition: "stroke-dashoffset 1s linear" }} />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold"
-              style={{ color: "rgba(255,255,255,0.4)" }}>
-              {countdown}
-            </span>
-          </div>
-
-          <a href="https://app.clickup.com" target="_blank"
-            className="flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl transition-all hover:bg-white/15"
-            style={{
-              background: "rgba(255,255,255,0.08)",
-              border: "1px solid rgba(255,255,255,0.15)",
-              color: "rgba(255,255,255,0.7)",
-              backdropFilter: "blur(8px)",
-            }}>
-            ClickUp ↗
-          </a>
         </div>
       </div>
     </header>
@@ -409,9 +370,8 @@ function Header({ lastUpdate, countdown }: { lastUpdate: string | null; countdow
 }
 
 // ── Main ───────────────────────────────────────────────────────────────────
-export default function DashboardClient({ projects }: { projects: Project[] }) {
+export default function DashboardClient({ projects, generatedAt }: { projects: Project[]; generatedAt: number }) {
   const [lastUpdate, setLastUpdate] = useState<string | null>(null);
-  const [countdown, setCountdown]   = useState(60);
 
   const total   = projects.reduce((s, p) => s + p.tasks.length, 0);
   const inProg  = projects.reduce((s, p) => s + p.tasks.filter(t =>
@@ -419,20 +379,17 @@ export default function DashboardClient({ projects }: { projects: Project[] }) {
   const done    = projects.reduce((s, p) => s + p.tasks.filter(t => isDoneStatus(t.status)).length, 0);
   const pending = total - inProg - done;
 
+  // Se formatea en el cliente para usar la zona horaria del visitante sin
+  // provocar un hydration mismatch.
   useEffect(() => {
-    setLastUpdate(new Date().toLocaleTimeString("es-MX", { hour:"2-digit", minute:"2-digit", second:"2-digit" }));
-    const t = setInterval(() => setCountdown(c => {
-      if (c <= 1) { window.location.reload(); return 60; }
-      return c - 1;
-    }), 1000);
-    return () => clearInterval(t);
-  }, []);
+    setLastUpdate(new Date(generatedAt).toLocaleString("es-MX", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit" }));
+  }, [generatedAt]);
 
   return (
     <div className="min-h-screen relative" style={{ fontFamily: "'SF Pro Text', system-ui, -apple-system, sans-serif" }}>
       <Background />
 
-      <Header lastUpdate={lastUpdate} countdown={countdown} />
+      <Header lastUpdate={lastUpdate} />
 
       <main className="relative z-10 max-w-7xl mx-auto px-6 py-14">
 
@@ -488,7 +445,7 @@ export default function DashboardClient({ projects }: { projects: Project[] }) {
           <div className="flex items-center gap-2">
             <div className="w-1.5 h-1.5 rounded-full bg-[#30d158] animate-pulse" />
             <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.25)" }}>
-              Live · ClickUp API v2 · Auto-refresh 5h
+              Datos de ClickUp · se actualizan al cambiar una tarea o cada hora
             </span>
           </div>
         </div>

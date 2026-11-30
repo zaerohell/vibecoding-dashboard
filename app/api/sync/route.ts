@@ -3,6 +3,8 @@
 // ClickUp llama a este endpoint cuando una tarea cambia de status
 
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { PROJECTS } from "@/lib/projects";
 import {
   findLinearIssue,
   updateLinearIssueState,
@@ -13,6 +15,7 @@ import {
 
 // IDs de listas que sincronizamos
 const WATCHED_LISTS = new Set(Object.keys(LIST_TO_PROJECT));
+const DASHBOARD_LISTS = new Set<string>(PROJECTS.map(p => p.listId).filter(Boolean));
 
 // Verifica la firma del webhook de ClickUp
 function verifySignature(body: string, signature: string | null): boolean {
@@ -67,6 +70,8 @@ export async function POST(req: NextRequest) {
   const taskUrl  = payload.task?.url ?? `https://app.clickup.com/t/${taskId}`;
   const priority = payload.task?.priority?.priority ?? 3;
   const description = payload.task?.description ?? "";
+
+  if (DASHBOARD_LISTS.has(listId)) revalidateTag("clickup");
 
   // Solo sincronizamos listas configuradas
   if (!WATCHED_LISTS.has(listId)) {

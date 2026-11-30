@@ -34,6 +34,8 @@ function mapTask(t: any): CUTask {
   };
 }
 
+export const CLICKUP_REVALIDATE = 3600;
+
 export async function fetchProjectTasks(listId: string): Promise<ProjectData> {
   if (!listId) {
     return { listId, tasks: [], error: null, fetched: Date.now() };
@@ -45,7 +47,7 @@ export async function fetchProjectTasks(listId: string): Promise<ProjectData> {
   try {
     const res = await fetch(
       `https://api.clickup.com/api/v2/list/${listId}/task?page=0&order_by=updated&reverse=true&include_closed=true`,
-      { headers: { Authorization: apiKey }, next: { revalidate: 60 } }
+      { headers: { Authorization: apiKey }, next: { revalidate: CLICKUP_REVALIDATE, tags: ["clickup"] } }
     );
     if (!res.ok) {
       return { listId, tasks: [], error: `ClickUp API ${res.status}`, fetched: Date.now() };
