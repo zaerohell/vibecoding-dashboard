@@ -1,455 +1,433 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { CATEGORIES } from "@/lib/categories";
+
+type Category = keyof typeof CATEGORIES;
 
 interface Task {
   id: string; name: string; status: string; priority: number; dueDate: number | null;
 }
 interface Project {
   id: string; name: string; description: string; color: string; icon: string;
-  stack: string[]; version: string; build: string;
-  commit: string; status: "production" | "wip"; tasks: Task[]; error?: string;
+  category: Category; stack: string[]; version: string; build: string;
+  commit: string; status: "production" | "wip"; tasks: Task[];
 }
 
-function useCounter(target: number, duration = 1400) {
+type Bucket = "open" | "in_progress" | "done" | "blocked";
+
+const BUCKET_LABEL: Record<Bucket, string> = {
+  open: "Pendiente", in_progress: "En progreso", done: "Completada", blocked: "Bloqueada",
+};
+const BUCKET_COLOR: Record<Bucket, string> = {
+  open: "rgba(255,255,255,0.45)", in_progress: "#0a84ff", done: "#30d158", blocked: "#ff453a",
+};
+
+// El servidor ya manda el status normalizado ("open", "in_progress", …), pero
+// se aceptan también los nombres crudos de ClickUp por si cambia el origen.
+function bucket(status: string): Bucket {
+  const s = status.toLowerCase().trim();
+  if (["done", "completadas", "completado", "closed", "complete", "completed"].includes(s)) return "done";
+  if (s === "in_progress" || s.includes("progres") || s.includes("curso")) return "in_progress";
+  if (s === "blocked" || s.includes("bloque")) return "blocked";
+  return "open";
+}
+
+function stats(tasks: Task[]) {
+  const c = { open: 0, in_progress: 0, done: 0, blocked: 0 };
+  for (const t of tasks) c[bucket(t.status)]++;
+  const total = tasks.length;
+  return { ...c, total, active: total - c.done, pct: total ? Math.round((c.done / total) * 100) : 0 };
+}
+
+function formatBuild(b: string) {
+  if (!/^\d{8}$/.test(b)) return b;
+  const d = new Date(Number(b.slice(0, 4)), Number(b.slice(4, 6)) - 1, Number(b.slice(6, 8)));
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function useCounter(target: number, duration = 1200) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (target === 0) { setCount(0); return; }
+    let raf = 0;
     const start = performance.now();
     const frame = (now: number) => {
       const p = Math.min((now - start) / duration, 1);
-      const ease = 1 - Math.pow(1 - p, 4);
-      setCount(Math.round(ease * target));
-      if (p < 1) requestAnimationFrame(frame);
+      setCount(Math.round((1 - Math.pow(1 - p, 4)) * target));
+      if (p < 1) raf = requestAnimationFrame(frame);
     };
-    requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
   }, [target, duration]);
   return count;
 }
 
-const DONE_STATES = ["completadas","completado","done","closed","complete"];
-const isDoneStatus = (s: string) => DONE_STATES.includes(s.toLowerCase().trim());
+const glass: React.CSSProperties = {
+  background: "linear-gradient(135deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.04) 60%, rgba(255,255,255,0.07) 100%)",
+  backdropFilter: "blur(32px) saturate(170%)",
+  WebkitBackdropFilter: "blur(32px) saturate(170%)",
+  border: "1px solid rgba(255,255,255,0.16)",
+  boxShadow: "0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.22)",
+};
 
-// ── Glass card — the real Liquid Glass effect ──────────────────────────────
-function GlassCard({ children, color, className = "", style = {} }: {
-  children: React.ReactNode; color?: string;
-  className?: string; style?: React.CSSProperties;
+// ── Piezas pequeñas ────────────────────────────────────────────────────────
+function Ring({ pct, color, size = 40, stroke = 3.5 }: { pct: number; color: string; size?: number; stroke?: number }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke}
+          strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)}
+          style={{ transition: "stroke-dashoffset 600ms ease" }} />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center font-semibold tabular-nums"
+        style={{ fontSize: size * 0.26, color: "rgba(255,255,255,0.8)" }}>
+        {pct}%
+      </span>
+    </div>
+  );
+}
+
+function StatusPill({ status }: { status: "production" | "wip" }) {
+  const live = status === "production";
+  const color = live ? "#30d158" : "#ffd60a";
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+      style={{ color, background: `${color}1f`, border: `1px solid ${color}40` }}>
+      <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
+      {live ? "Live" : "WIP"}
+    </span>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: number; color?: string }) {
+  const n = useCounter(value);
+  return (
+    <div className="flex-1 min-w-[96px] px-4 py-3">
+      <p className="text-2xl font-bold tabular-nums leading-none" style={{ color: color ?? "#fff" }}>{n}</p>
+      <p className="text-xs mt-1.5 whitespace-nowrap" style={{ color: "rgba(255,255,255,0.45)" }}>{label}</p>
+    </div>
+  );
+}
+
+// ── Mosaico de proyecto ────────────────────────────────────────────────────
+function ProjectTile({ project, selected, onSelect }: {
+  project: Project; selected: boolean; onSelect: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  function onMouseMove(e: React.MouseEvent<HTMLDivElement>) {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    ref.current?.style.setProperty("--mx", `${((e.clientX - r.left) / r.width * 100).toFixed(1)}%`);
-    ref.current?.style.setProperty("--my", `${((e.clientY - r.top)  / r.height * 100).toFixed(1)}%`);
-  }
-
+  const s = stats(project.tasks);
+  const summary = s.in_progress > 0
+    ? <span style={{ color: "#0a84ff" }}>{s.in_progress} en progreso</span>
+    : <span>{s.active > 0 ? `${s.active} ${s.active === 1 ? "activa" : "activas"}` : s.total > 0 ? "Al corriente" : "Sin tareas"}</span>;
+  const dot = <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: project.status === "production" ? "#30d158" : "#ffd60a" }} />;
   return (
-    <div ref={ref} onMouseMove={onMouseMove}
-      className={`group relative overflow-hidden rounded-3xl transition-all duration-500 hover:-translate-y-1 hover:shadow-2xl ${className}`}
+    <button type="button" onClick={onSelect} aria-pressed={selected}
+      className="group w-full text-left rounded-2xl p-3 sm:p-3.5 transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-white/40"
       style={{
-        // The actual glass — needs rich background behind it to work
-        background: "linear-gradient(135deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.05) 50%, rgba(255,255,255,0.08) 100%)",
-        backdropFilter: "blur(40px) saturate(180%) brightness(1.1)",
-        WebkitBackdropFilter: "blur(40px) saturate(180%) brightness(1.1)",
-        border: "1px solid rgba(255,255,255,0.22)",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(0,0,0,0.15)",
-        ...style,
+        background: selected ? `linear-gradient(135deg, ${project.color}2e, ${project.color}0d)` : "rgba(255,255,255,0.035)",
+        border: `1px solid ${selected ? project.color + "80" : "rgba(255,255,255,0.08)"}`,
       }}>
-
-      {/* Specular highlight — top edge like real glass */}
-      <div className="absolute top-0 left-4 right-4 h-px"
-        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent)" }} />
-
-      {/* Inner top glow — light refraction */}
-      <div className="absolute top-0 left-0 right-0 h-20 rounded-t-3xl pointer-events-none"
-        style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 100%)" }} />
-
-      {/* Mouse-tracking color glow */}
-      {color && (
-        <div className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 rounded-3xl"
-          style={{
-            background: `radial-gradient(400px circle at var(--mx,50%) var(--my,50%), ${color}25, transparent 60%)`,
-          }} />
-      )}
-
-      {/* Bottom edge shadow */}
-      <div className="absolute bottom-0 left-0 right-0 h-px"
-        style={{ background: "rgba(0,0,0,0.3)" }} />
-
-      {children}
-    </div>
-  );
-}
-
-// ── KPI pill ───────────────────────────────────────────────────────────────
-function KpiCard({ label, value, accent, icon }: { label: string; value: number; accent?: string; icon: string }) {
-  const count = useCounter(value);
-  return (
-    <GlassCard>
-      <div className="px-6 py-5">
-        <div className="flex items-start justify-between mb-3">
-          <span className="text-2xl">{icon}</span>
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full"
-            style={{
-              background: accent ? `${accent}20` : "rgba(255,255,255,0.1)",
-              color: accent ?? "rgba(255,255,255,0.6)",
-              border: `1px solid ${accent ? accent + "30" : "rgba(255,255,255,0.15)"}`,
-            }}>
-            LIVE
-          </span>
+      <div className="flex items-center gap-3">
+        <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
+          style={{ background: `${project.color}22`, border: `1px solid ${project.color}40` }}>
+          {project.icon}
         </div>
-        <p className="text-4xl font-bold tracking-tight mb-1"
-          style={{ color: accent ?? "#fff", fontFamily: "'SF Pro Display', system-ui, sans-serif" }}>
-          {count}
-        </p>
-        <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>{label}</p>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-white truncate">{project.name}</p>
+          <p className="hidden sm:block text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{project.description}</p>
+          <p className="sm:hidden flex items-center gap-1.5 text-[11px] mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }}>
+            {dot}{summary}
+          </p>
+        </div>
+        <Ring pct={s.pct} color={project.color} size={38} stroke={3} />
       </div>
-    </GlassCard>
+      <div className="hidden sm:flex items-center gap-2 mt-3 text-[11px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+        {dot}{summary}
+        <span className="ml-auto font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>{project.version}</span>
+      </div>
+    </button>
   );
 }
 
-// ── Status badge ───────────────────────────────────────────────────────────
-function StatusBadge({ status }: { status: "production" | "wip" }) {
-  const cfg = status === "production"
-    ? { label: "Live", color: "#30d158", bg: "rgba(48,209,88,0.15)", border: "rgba(48,209,88,0.3)" }
-    : { label: "WIP",  color: "#ffd60a", bg: "rgba(255,214,10,0.15)", border: "rgba(255,214,10,0.3)" };
+// ── Detalle del proyecto ───────────────────────────────────────────────────
+function TaskItem({ task }: { task: Task }) {
+  const b = bucket(task.status);
+  const done = b === "done";
+  const overdue = !done && task.dueDate !== null && task.dueDate < Date.now();
   return (
-    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
-      style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }}>
-      <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: cfg.color }} />
-      <span className="text-xs font-semibold" style={{ color: cfg.color }}>{cfg.label}</span>
-    </div>
-  );
-}
-
-// ── Task row ───────────────────────────────────────────────────────────────
-function TaskRow({ task }: { task: Task }) {
-  const done = isDoneStatus(task.status);
-  const priorityColor = ["","#ff453a","#ff9f0a","#0a84ff","rgba(255,255,255,0.3)"][task.priority] ?? "rgba(255,255,255,0.3)";
-  return (
-    <div className="flex items-start gap-3 px-4 py-3 rounded-2xl">
-      <div className="mt-0.5 w-2 h-2 rounded-full flex-shrink-0 mt-1.5"
-        style={{ background: done ? "rgba(48,209,88,0.6)" : priorityColor }} />
-      <div className="flex-1 min-w-0">
-        <p className={`text-sm font-medium leading-snug ${done ? "line-through opacity-40" : "text-white"}`}>
-          {task.name}
-        </p>
-        <div className="flex items-center gap-2 mt-1">
-          <span className="text-xs font-medium capitalize"
-            style={{ color: done ? "rgba(48,209,88,0.7)" : "rgba(255,255,255,0.4)" }}>
-            {task.status}
-          </span>
+    <li className="flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.04]">
+      <span className="mt-1.5 w-2 h-2 rounded-full flex-shrink-0" style={{ background: BUCKET_COLOR[b] }} />
+      <div className="min-w-0 flex-1">
+        <p className={`text-sm leading-snug ${done ? "line-through text-white/35" : "text-white/90"}`}>{task.name}</p>
+        <p className="text-[11px] mt-0.5" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <span style={{ color: BUCKET_COLOR[b] }}>{BUCKET_LABEL[b]}</span>
           {task.dueDate && !done && (
-            <span className="text-xs" style={{ color: task.dueDate < Date.now() ? "#ff453a" : "rgba(255,255,255,0.3)" }}>
-              · {new Date(task.dueDate).toLocaleDateString("es-MX", { day:"2-digit", month:"short" })}
+            <span style={{ color: overdue ? "#ff453a" : undefined }}>
+              {" · "}{new Date(task.dueDate).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}
             </span>
           )}
-        </div>
+        </p>
       </div>
-    </div>
+    </li>
   );
 }
 
-// ── Project card ───────────────────────────────────────────────────────────
-function ProjectCard({ project }: { project: Project }) {
-  const done   = project.tasks.filter(t => isDoneStatus(t.status));
-  const active = project.tasks.filter(t => !isDoneStatus(t.status));
-  const inProg = active.filter(t => t.status.toLowerCase().includes("progreso") || t.status.toLowerCase().includes("curso"));
-  const open   = active.filter(t => !t.status.toLowerCase().includes("progreso") && !t.status.toLowerCase().includes("bloqueada"));
-  const pct    = project.tasks.length > 0 ? Math.round(done.length / project.tasks.length * 100) : 0;
+function ProjectDetail({ project, onClose }: { project: Project; onClose?: () => void }) {
+  const s = stats(project.tasks);
+  const [tab, setTab] = useState<"active" | "done">("active");
+  useEffect(() => { setTab(s.active > 0 || s.done === 0 ? "active" : "done"); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const list = project.tasks.filter(t => (bucket(t.status) === "done") === (tab === "done"));
+  const order: Record<Bucket, number> = { blocked: 0, in_progress: 1, open: 2, done: 3 };
+  list.sort((a, b) => order[bucket(a.status)] - order[bucket(b.status)]);
 
   return (
-    <GlassCard color={project.color}>
-      {/* Color accent top bar */}
-      <div className="absolute top-0 left-0 right-0 h-1 rounded-t-3xl"
-        style={{ background: `linear-gradient(90deg, ${project.color}, ${project.color}88)` }} />
+    <div className="flex flex-col flex-1 min-h-0">
+      <div className="h-1 rounded-t-3xl flex-shrink-0"
+        style={{ background: `linear-gradient(90deg, ${project.color}, ${project.color}55)` }} />
 
-      <div className="p-6 pt-7">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-5">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl flex-shrink-0"
-              style={{
-                background: `linear-gradient(135deg, ${project.color}30, ${project.color}10)`,
-                border: `1px solid ${project.color}40`,
-                boxShadow: `0 4px 12px ${project.color}20`,
-              }}>
-              {project.icon}
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-white leading-tight"
-                style={{ fontFamily: "'SF Pro Display', system-ui, sans-serif" }}>
-                {project.name}
-              </h2>
-              <p className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }}>{project.description}</p>
-            </div>
+      <div className="p-5 pb-4 flex-shrink-0">
+        <div className="flex items-start gap-3">
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0"
+            style={{ background: `${project.color}26`, border: `1px solid ${project.color}50` }}>
+            {project.icon}
           </div>
-          <div className="flex flex-col items-end gap-2 flex-shrink-0">
-            <StatusBadge status={project.status} />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg font-bold text-white leading-tight">{project.name}</h2>
+              <StatusPill status={project.status} />
+            </div>
+            <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.5)" }}>{project.description}</p>
+          </div>
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Cerrar"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10">
+              ✕
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-4 mt-5">
+          <Ring pct={s.pct} color={project.color} size={64} stroke={5} />
+          <div className="grid grid-cols-3 gap-2 flex-1">
+            {([["in_progress", s.in_progress], ["open", s.open + s.blocked], ["done", s.done]] as const).map(([k, v]) => (
+              <div key={k} className="rounded-xl px-2.5 py-2" style={{ background: "rgba(255,255,255,0.05)" }}>
+                <p className="text-lg font-bold tabular-nums leading-none" style={{ color: BUCKET_COLOR[k] }}>{v}</p>
+                <p className="text-[10px] mt-1 uppercase tracking-wide" style={{ color: "rgba(255,255,255,0.4)" }}>
+                  {k === "open" ? "Pendientes" : k === "done" ? "Hechas" : "En curso"}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Stack */}
-        <div className="flex gap-2 flex-wrap mb-5">
-          {project.stack.map(s => (
-            <span key={s} className="text-xs font-medium px-2.5 py-1 rounded-xl"
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                color: "rgba(255,255,255,0.6)",
-              }}>
-              {s}
+        <div className="flex gap-1.5 flex-wrap mt-4">
+          {project.stack.map(t => (
+            <span key={t} className="text-[11px] px-2 py-0.5 rounded-lg"
+              style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.6)" }}>
+              {t}
             </span>
           ))}
         </div>
 
-        {/* Progress */}
-        <div className="mb-5">
-          <div className="flex justify-between items-center mb-2">
-            <span className="text-sm font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>Progreso</span>
-            <span className="text-sm font-bold" style={{ color: project.color }}>{pct}%</span>
-          </div>
-          {/* Glass progress bar */}
-          <div className="relative h-2 rounded-full overflow-hidden"
-            style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)" }}>
-            <div className="absolute inset-y-0 left-0 rounded-full transition-all duration-1000"
-              style={{
-                width: `${pct}%`,
-                background: `linear-gradient(90deg, ${project.color}aa, ${project.color})`,
-                boxShadow: `0 0 12px ${project.color}80`,
-              }} />
-            {/* Specular on bar */}
-            <div className="absolute inset-0 rounded-full"
-              style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.15) 0%, transparent 60%)" }} />
-          </div>
-          <div className="flex gap-4 mt-2">
-            {inProg.length > 0 && (
-              <span className="text-xs font-medium" style={{ color: "#0a84ff" }}>▶ {inProg.length} en progreso</span>
-            )}
-            {open.length > 0 && (
-              <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.35)" }}>○ {open.length} pendientes</span>
-            )}
-            {done.length > 0 && (
-              <span className="text-xs font-medium" style={{ color: "#30d158" }}>✓ {done.length} completadas</span>
-            )}
-          </div>
-        </div>
-
-        {/* Version / build — glass pill */}
-        <div className="flex gap-2 items-center mb-5">
-          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg"
-            style={{
-              background: `${project.color}18`,
-              border: `1px solid ${project.color}35`,
-              color: project.color,
-              boxShadow: `0 2px 8px ${project.color}15`,
-            }}>
+        <div className="flex items-center gap-2 mt-3 text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <span className="px-2 py-0.5 rounded-md font-bold"
+            style={{ color: project.color, background: `${project.color}1a`, border: `1px solid ${project.color}35` }}>
             {project.version}
           </span>
-          <span className="text-xs font-mono px-2.5 py-1 rounded-lg"
-            style={{
-              background: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: "rgba(255,255,255,0.35)",
-            }}>
-            #{project.commit}
-          </span>
-          <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.2)" }}>
-            build {project.build}
-          </span>
+          <span>#{project.commit}</span>
+          <span>·</span>
+          <span>{formatBuild(project.build)}</span>
         </div>
       </div>
 
-      {/* Tasks section */}
-      <div className="mx-4 mb-4 rounded-2xl overflow-hidden"
-        style={{
-          background: "rgba(0,0,0,0.2)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          backdropFilter: "blur(8px)",
-        }}>
-        {active.length === 0 && done.length > 0 && (
-          <div className="flex flex-col items-center justify-center py-6 gap-2">
-            <span className="text-2xl">🎉</span>
-            <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,0.4)" }}>
-              Al corriente · {done.length} completadas
-            </p>
-          </div>
-        )}
-        {active.length === 0 && done.length === 0 && (
-          <div className="flex items-center justify-center py-6">
-            <p className="text-sm" style={{ color: "rgba(255,255,255,0.2)" }}>Sin tareas activas</p>
-          </div>
-        )}
-        {active.slice(0, 4).map(t => <TaskRow key={t.id} task={t} />)}
-        {active.length > 4 && (
-          <p className="text-xs font-medium text-center py-2" style={{ color: "rgba(255,255,255,0.25)" }}>
-            +{active.length - 4} más en ClickUp
-          </p>
-        )}
+      <div className="px-5 flex-shrink-0">
+        <div className="flex p-1 rounded-xl text-xs font-medium" style={{ background: "rgba(0,0,0,0.25)" }}>
+          {(["active", "done"] as const).map(k => (
+            <button key={k} type="button" onClick={() => setTab(k)}
+              className="flex-1 py-1.5 rounded-lg transition-colors"
+              style={{
+                background: tab === k ? "rgba(255,255,255,0.12)" : "transparent",
+                color: tab === k ? "#fff" : "rgba(255,255,255,0.45)",
+              }}>
+              {k === "active" ? `Activas · ${s.active}` : `Completadas · ${s.done}`}
+            </button>
+          ))}
+        </div>
       </div>
-    </GlassCard>
-  );
-}
 
-// ── Background — rich color layers for glass to blur ──────────────────────
-function Background() {
-  return (
-    <div className="fixed inset-0 z-0 overflow-hidden" style={{ background: "#050510" }}>
-      {/* Main deep gradient */}
-      <div className="absolute inset-0"
-        style={{
-          background: "radial-gradient(ellipse 80% 80% at 20% 20%, #1a0533 0%, transparent 60%), radial-gradient(ellipse 60% 60% at 80% 80%, #001a2e 0%, transparent 60%), radial-gradient(ellipse 50% 50% at 50% 50%, #0d0d1a 0%, #050510 100%)",
-        }} />
-      {/* Colored orbs */}
-      <div className="absolute w-[700px] h-[700px] -top-40 -left-40 rounded-full"
-        style={{ background: "radial-gradient(circle, rgba(120,40,200,0.35) 0%, transparent 70%)", filter: "blur(60px)" }} />
-      <div className="absolute w-[600px] h-[600px] -bottom-40 -right-40 rounded-full"
-        style={{ background: "radial-gradient(circle, rgba(0,100,255,0.25) 0%, transparent 70%)", filter: "blur(60px)" }} />
-      <div className="absolute w-[500px] h-[500px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-        style={{ background: "radial-gradient(circle, rgba(0,180,180,0.12) 0%, transparent 70%)", filter: "blur(80px)" }} />
-      <div className="absolute w-[300px] h-[300px] top-1/4 right-1/4 rounded-full"
-        style={{ background: "radial-gradient(circle, rgba(229,105,15,0.2) 0%, transparent 70%)", filter: "blur(50px)" }} />
-      {/* Subtle grid */}
-      <div className="absolute inset-0 opacity-[0.03]"
-        style={{
-          backgroundImage: "linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px)",
-          backgroundSize: "80px 80px",
-        }} />
+      <ul className="flex-1 min-h-0 overflow-y-auto px-2 py-2 mt-1 dash-scroll">
+        {list.length === 0 ? (
+          <li className="py-10 text-center text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>
+            {tab === "active" ? (s.done > 0 ? "🎉 Todo al corriente" : "Sin tareas registradas") : "Aún no hay tareas completadas"}
+          </li>
+        ) : list.map(t => <TaskItem key={t.id} task={t} />)}
+      </ul>
     </div>
   );
 }
 
-// ── Glass nav header ───────────────────────────────────────────────────────
-function Header({ lastUpdate }: { lastUpdate: string | null }) {
+// ── Fondo ──────────────────────────────────────────────────────────────────
+function Background() {
   return (
-    <header className="sticky top-0 z-50"
-      style={{
-        background: "rgba(5,5,16,0.5)",
-        backdropFilter: "blur(48px) saturate(200%)",
-        WebkitBackdropFilter: "blur(48px) saturate(200%)",
-        borderBottom: "1px solid rgba(255,255,255,0.1)",
-        boxShadow: "0 1px 0 rgba(255,255,255,0.05), 0 4px 24px rgba(0,0,0,0.4)",
-      }}>
-      {/* Top specular line */}
-      <div className="absolute top-0 left-0 right-0 h-px"
-        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)" }} />
-
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl flex items-center justify-center text-base"
-            style={{
-              background: "linear-gradient(135deg, rgba(229,105,15,0.3), rgba(229,105,15,0.1))",
-              border: "1px solid rgba(229,105,15,0.3)",
-            }}>
-            🚀
-          </div>
-          <div>
-            <div className="text-sm font-bold text-white" style={{ fontFamily: "'SF Pro Display', system-ui, sans-serif" }}>
-              VibeCoding
-            </div>
-            <div className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Build in Public · zaerohell</div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4">
-          {lastUpdate && (
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl"
-              style={{
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.1)",
-              }}>
-              <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-              <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
-                Sync {lastUpdate}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-    </header>
+    <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none" style={{ background: "#050510" }}>
+      <div className="absolute inset-0"
+        style={{ background: "radial-gradient(ellipse 80% 80% at 15% 10%, #1a0533 0%, transparent 60%), radial-gradient(ellipse 60% 60% at 85% 90%, #001a2e 0%, transparent 60%)" }} />
+      <div className="absolute w-[640px] h-[640px] -top-48 -left-40 rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(120,40,200,0.28) 0%, transparent 70%)" }} />
+      <div className="absolute w-[560px] h-[560px] -bottom-48 -right-40 rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(0,100,255,0.2) 0%, transparent 70%)" }} />
+      <div className="absolute w-[320px] h-[320px] top-1/4 right-1/4 rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(229,105,15,0.14) 0%, transparent 70%)" }} />
+    </div>
   );
 }
 
 // ── Main ───────────────────────────────────────────────────────────────────
 export default function DashboardClient({ projects, generatedAt }: { projects: Project[]; generatedAt: number }) {
   const [lastUpdate, setLastUpdate] = useState<string | null>(null);
-
-  const total   = projects.reduce((s, p) => s + p.tasks.length, 0);
-  const inProg  = projects.reduce((s, p) => s + p.tasks.filter(t =>
-    t.status.toLowerCase().includes("progreso") || t.status.toLowerCase().includes("curso")).length, 0);
-  const done    = projects.reduce((s, p) => s + p.tasks.filter(t => isDoneStatus(t.status)).length, 0);
-  const pending = total - inProg - done;
+  const [category, setCategory]     = useState<Category | "all">("all");
+  const [query, setQuery]           = useState("");
+  const [selectedId, setSelectedId] = useState(projects[0]?.id);
+  const [sheetOpen, setSheetOpen]   = useState(false);
 
   // Se formatea en el cliente para usar la zona horaria del visitante sin
   // provocar un hydration mismatch.
   useEffect(() => {
-    setLastUpdate(new Date(generatedAt).toLocaleString("es-MX", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit" }));
-  }, [generatedAt]);
+    setLastUpdate(new Date(generatedAt).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }));
+    const fromHash = window.location.hash.slice(1);
+    if (projects.some(p => p.id === fromHash)) setSelectedId(fromHash);
+  }, [generatedAt, projects]);
+
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheetOpen(false); };
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+  }, [sheetOpen]);
+
+  const totals = useMemo(() => {
+    const all = stats(projects.flatMap(p => p.tasks));
+    return { ...all, live: projects.filter(p => p.status === "production").length };
+  }, [projects]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: projects.length };
+    for (const p of projects) c[p.category] = (c[p.category] ?? 0) + 1;
+    return c;
+  }, [projects]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return projects.filter(p =>
+      (category === "all" || p.category === category) &&
+      (!q || [p.name, p.description, ...p.stack].some(v => v.toLowerCase().includes(q))));
+  }, [projects, category, query]);
+
+  const selected = projects.find(p => p.id === selectedId) ?? projects[0];
+
+  function select(id: string) {
+    setSelectedId(id);
+    window.history.replaceState(null, "", `#${id}`);
+    if (window.matchMedia("(max-width: 1023px)").matches) setSheetOpen(true);
+  }
+
+  const tabs: [Category | "all", string][] = [["all", "Todos"], ...(Object.entries(CATEGORIES) as [Category, string][])];
 
   return (
     <div className="min-h-screen relative" style={{ fontFamily: "'SF Pro Text', system-ui, -apple-system, sans-serif" }}>
       <Background />
 
-      <Header lastUpdate={lastUpdate} />
-
-      <main className="relative z-10 max-w-7xl mx-auto px-6 py-14">
-
-        {/* Hero */}
-        <div className="mb-14">
-          <div className="flex items-center gap-2 mb-5">
-            <div className="w-1.5 h-1.5 rounded-full bg-[#E5690F] animate-pulse" />
-            <span className="text-sm font-medium tracking-wide"
-              style={{ color: "rgba(255,255,255,0.4)", fontFamily: "'SF Pro Mono', monospace" }}>
-              zaerohell · {projects.length} proyectos activos
-            </span>
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+        {/* Encabezado + métricas */}
+        <div className="flex flex-col xl:flex-row xl:items-end gap-5 mb-6">
+          <div className="flex-1">
+            <div className="flex items-center gap-2 text-xs font-medium mb-2" style={{ color: "rgba(255,255,255,0.4)" }}>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E5690F]" />
+              VibeCoding · zaerohell
+              {lastUpdate && <span className="hidden sm:inline">· datos al {lastUpdate}</span>}
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-none">
+              Build in{" "}
+              <span style={{ background: "linear-gradient(135deg, #E5690F, #ff9f0a)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+                Public
+              </span>
+            </h1>
+            <p className="text-sm mt-2" style={{ color: "rgba(255,255,255,0.4)" }}>
+              Dashboard de desarrollo · Playa del Carmen, México
+            </p>
           </div>
-          <h1 className="text-5xl sm:text-6xl font-bold tracking-tight text-white leading-none mb-4"
-            style={{ fontFamily: "'SF Pro Display', system-ui, sans-serif" }}>
-            Build in{" "}
-            <span style={{
-              background: "linear-gradient(135deg, #E5690F, #ff9f0a)",
-              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-            }}>
-              Public
-            </span>
-          </h1>
-          <p className="text-lg" style={{ color: "rgba(255,255,255,0.4)" }}>
-            Dashboard de desarrollo · Playa del Carmen, México
-          </p>
-        </div>
 
-        {/* KPI grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-14">
-          <KpiCard label="Total tareas"   value={total}   icon="📋" />
-          <KpiCard label="En progreso"    value={inProg}  icon="⚡" accent="#0a84ff" />
-          <KpiCard label="Pendientes"     value={pending} icon="⏳" accent="#ff9f0a" />
-          <KpiCard label="Completadas"    value={done}    icon="✅" accent="#30d158" />
-        </div>
-
-        {/* Section label */}
-        <div className="flex items-center gap-4 mb-8">
-          <div className="h-px flex-1" style={{ background: "rgba(255,255,255,0.08)" }} />
-          <span className="text-sm font-semibold tracking-widest uppercase"
-            style={{ color: "rgba(255,255,255,0.25)", fontFamily: "'SF Pro Mono', monospace" }}>
-            Proyectos
-          </span>
-          <div className="h-px flex-1" style={{ background: "rgba(255,255,255,0.08)" }} />
-        </div>
-
-        {/* Projects */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {projects.map(p => <ProjectCard key={p.id} project={p} />)}
-        </div>
-
-        {/* Footer */}
-        <div className="mt-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-[#30d158] animate-pulse" />
-            <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.25)" }}>
-              Datos de ClickUp · se actualizan al cambiar una tarea o cada hora
-            </span>
+          <div className="flex flex-wrap rounded-2xl divide-x divide-white/10" style={glass}>
+            <Stat label="Proyectos" value={projects.length} />
+            <Stat label="En producción" value={totals.live} />
+            <Stat label="Tareas"      value={totals.total} />
+            <Stat label="En progreso" value={totals.in_progress} color="#0a84ff" />
+            <Stat label="Pendientes"  value={totals.open + totals.blocked} color="#ff9f0a" />
+            <Stat label="Completadas" value={totals.done} color="#30d158" />
           </div>
         </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
+          {/* Lista */}
+          <section className="min-w-0 rounded-3xl p-3 sm:p-4" style={glass}>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+              <div className="flex gap-1 p-1 rounded-xl overflow-x-auto dash-scroll" style={{ background: "rgba(0,0,0,0.25)" }}>
+                {tabs.map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setCategory(k)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors"
+                    style={{
+                      background: category === k ? "rgba(255,255,255,0.14)" : "transparent",
+                      color: category === k ? "#fff" : "rgba(255,255,255,0.5)",
+                    }}>
+                    {label} <span className="opacity-50 tabular-nums">{counts[k] ?? 0}</span>
+                  </button>
+                ))}
+              </div>
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+                placeholder="Buscar proyecto o tecnología…" aria-label="Buscar proyecto"
+                className="sm:ml-auto sm:w-60 px-3 py-2 rounded-xl text-sm text-white placeholder:text-white/30 outline-none focus:ring-2 focus:ring-white/20"
+                style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.08)" }} />
+            </div>
+
+            {visible.length === 0 ? (
+              <p className="py-16 text-center text-sm" style={{ color: "rgba(255,255,255,0.35)" }}>
+                Ningún proyecto coincide con la búsqueda.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                {visible.map(p => (
+                  <ProjectTile key={p.id} project={p} selected={p.id === selected?.id} onSelect={() => select(p.id)} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Detalle (escritorio) */}
+          {selected && (
+            <aside className="hidden lg:flex flex-col sticky top-6 rounded-3xl overflow-hidden max-h-[min(760px,calc(100vh-3rem))]" style={glass}>
+              <ProjectDetail project={selected} />
+            </aside>
+          )}
+        </div>
+
+        <p className="mt-6 text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>
+          Datos de ClickUp · se actualizan al cambiar una tarea o cada hora
+        </p>
       </main>
+
+      {/* Detalle (móvil): hoja inferior */}
+      {sheetOpen && selected && (
+        <div className="lg:hidden fixed inset-0 z-50 flex items-end" role="dialog" aria-modal="true" aria-label={selected.name}>
+          <div className="absolute inset-0 bg-black/60" onClick={() => setSheetOpen(false)} />
+          <div className="relative w-full h-[85vh] flex flex-col rounded-t-3xl overflow-hidden dash-sheet"
+            style={{ ...glass, background: "rgba(14,12,30,0.92)" }}>
+            <ProjectDetail project={selected} onClose={() => setSheetOpen(false)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

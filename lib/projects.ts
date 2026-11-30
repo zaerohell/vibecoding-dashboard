@@ -2,6 +2,7 @@
 export const PROJECTS = [
   {
     id:          "playamx",
+    category:    "producto" as const,
     name:        "PlayaMXCRM",
     description: "CRM inmobiliario Riviera Maya",
     listId:      "901416845643",
@@ -16,6 +17,7 @@ export const PROJECTS = [
   },
   {
     id:          "lavanderia",
+    category:    "producto" as const,
     name:        "Lavandería CRM",
     description: "CRM operaciones lavandería",
     listId:      "901416845673",
@@ -30,6 +32,7 @@ export const PROJECTS = [
   },
   {
     id:          "riviera",
+    category:    "producto" as const,
     name:        "Riviera Industrial ERP",
     description: "ERP manufactura y servicios",
     listId:      "901416845649",
@@ -44,6 +47,7 @@ export const PROJECTS = [
   },
   {
     id:          "bienestar",
+    category:    "producto" as const,
     name:        "Bienestar Integral KB",
     description: "Knowledge base wellness",
     listId:      "901416845658",
@@ -58,6 +62,7 @@ export const PROJECTS = [
   },
   {
     id:          "greenview",
+    category:    "ti" as const,
     name:        "GreenView",
     description: "Infrastructure Visibility Dashboard",
     listId:      "901417923251",
@@ -72,6 +77,7 @@ export const PROJECTS = [
   },
   {
     id:          "tvview",
+    category:    "ti" as const,
     name:        "TVView",
     description: "IPTV / Chromecast Inventory Dashboard",
     listId:      "901417986124",
@@ -86,6 +92,7 @@ export const PROJECTS = [
   },
   {
     id:          "craveview",
+    category:    "ti" as const,
     name:        "CraveView",
     description: "Crave T3 Tablet Inventory Dashboard",
     listId:      "901417986126",
@@ -100,6 +107,7 @@ export const PROJECTS = [
   },
   {
     id:          "pcview",
+    category:    "ti" as const,
     name:        "PCView",
     description: "Computer & Mobile Inventory Dashboard",
     listId:      "901418287519",
@@ -114,6 +122,7 @@ export const PROJECTS = [
   },
   {
     id:          "content-automation",
+    category:    "ia" as const,
     name:        "Content Automation",
     description: "Build in Public content pipeline",
     listId:      "901421851281",
@@ -128,6 +137,7 @@ export const PROJECTS = [
   },
   {
     id:          "albaida-tickets",
+    category:    "producto" as const,
     name:        "Albaida Conecta",
     description: "Sistema de tickets Privada Albaida I y II",
     listId:      "901421851282",
@@ -142,6 +152,7 @@ export const PROJECTS = [
   },
   {
     id:          "caribe-academy",
+    category:    "producto" as const,
     name:        "Caribe Academy",
     description: "Academia de negocios y bienestar con asistente IA",
     listId:      "1800760000001958",
@@ -156,6 +167,7 @@ export const PROJECTS = [
   },
   {
     id:          "home-services",
+    category:    "producto" as const,
     name:        "Home Services Marketplace",
     description: "Marketplace de mantenimiento del hogar",
     listId:      "1800760000001963",
@@ -170,6 +182,7 @@ export const PROJECTS = [
   },
   {
     id:          "appcheck",
+    category:    "ti" as const,
     name:        "AppCheck",
     description: "Checklist de validación de aplicaciones instaladas",
     listId:      "1800760000001964",
@@ -184,6 +197,7 @@ export const PROJECTS = [
   },
   {
     id:          "monitor-parches",
+    category:    "ti" as const,
     name:        "Monitor de Parches",
     description: "Seguimiento diario de parches Endpoint Central",
     listId:      "1800760000001965",
@@ -198,6 +212,7 @@ export const PROJECTS = [
   },
   {
     id:          "iso27001-tablero",
+    category:    "ti" as const,
     name:        "Tablero ISO 27001",
     description: "Seguimiento de controles ISO 27001 de TI",
     listId:      "1800760000001966",
@@ -212,6 +227,7 @@ export const PROJECTS = [
   },
   {
     id:          "hotel-it-ops",
+    category:    "ti" as const,
     name:        "Hotel IT Ops",
     description: "Operaciones de TI por propiedad hotelera",
     listId:      "1800760000001967",
@@ -226,6 +242,7 @@ export const PROJECTS = [
   },
   {
     id:          "plan-metas-ti",
+    category:    "ti" as const,
     name:        "Plan Metas TI",
     description: "Metas trimestrales del área de Sistemas",
     listId:      "1800760000001968",
@@ -240,6 +257,7 @@ export const PROJECTS = [
   },
   {
     id:          "ai-lab",
+    category:    "ia" as const,
     name:        "AI Enterprise Automation Lab",
     description: "Service Desk AI, auditor ISO 27001 y Hotel Ops Intelligence",
     listId:      "1800760000001969",
