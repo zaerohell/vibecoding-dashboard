@@ -35,6 +35,9 @@ function mapTask(t: any): CUTask {
 }
 
 export async function fetchProjectTasks(listId: string): Promise<ProjectData> {
+  if (!listId) {
+    return { listId, tasks: [], error: null, fetched: Date.now() };
+  }
   const apiKey = process.env.CLICKUP_API_KEY;
   if (!apiKey) {
     return { listId, tasks: [], error: "CLICKUP_API_KEY no configurada", fetched: Date.now() };
