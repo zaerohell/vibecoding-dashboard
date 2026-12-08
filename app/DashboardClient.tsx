@@ -9,7 +9,7 @@ interface Task {
 }
 interface Project {
   id: string; name: string; description: string; color: string; icon: string;
-  url: string; category: Category; stack: string[]; version: string; build: string;
+  url: string; links?: { label: string; url: string }[]; category: Category; stack: string[]; version: string; build: string;
   commit: string; status: "production" | "wip"; tasks: Task[];
 }
 
@@ -212,6 +212,18 @@ function ProjectDetail({ project, onClose }: { project: Project; onClose?: () =>
               <StatusPill status={project.status} />
             </div>
             <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.5)" }}>{project.description}</p>
+            {project.links && project.links.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {project.links.map(l => (
+                  <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"
+                    title={l.url}
+                    className="text-xs rounded-full px-2.5 py-1 text-white/80 hover:text-white hover:bg-white/10"
+                    style={{ border: "1px solid rgba(255,255,255,0.2)" }}>
+                    {l.label} ↗
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
           {onClose && (
             <button type="button" onClick={onClose} aria-label="Cerrar"
