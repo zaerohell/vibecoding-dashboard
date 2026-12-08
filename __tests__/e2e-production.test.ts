@@ -23,7 +23,7 @@ async function get(path: string) {
 }
 
 describe("E2E Producción — Health / disponibilidad", () => {
-  it("GET / responde 200", async () => {
+  it("GET / responde 200 (tras redirigir a /login sin sesión)", async () => {
     const res = await get("/");
     expect(res.status).toBe(200);
   }, 15_000);
@@ -65,24 +65,34 @@ describe("E2E Producción — GET /api/sync (health check del webhook)", () => {
   // ClickUp o con una llamada firmada manual, nunca en CI automatizado.
 });
 
-describe("E2E Producción — GET / (dashboard principal)", () => {
-  it("renderiza el header VibeCoding", async () => {
-    const res = await get("/");
+describe("E2E Producción — GET / (protegido con login por PIN)", () => {
+  // La home exige sesión: sin cookie, el middleware redirige a /login.
+  // Estos tests NO dependen de contenido autenticado (no hay sesión en CI).
+  it("sin sesión redirige a /login (no expone el dashboard)", async () => {
+    const res = await fetch(`${BASE}/`, { redirect: "manual" });
+    expect([307, 308]).toContain(res.status);
+    expect(res.headers.get("location") ?? "").toContain("/login");
+  }, 15_000);
+
+  it("/login renderiza el formulario y no filtra datos del dashboard", async () => {
+    const res = await get("/login");
+    expect(res.status).toBe(200);
     expect(res.text).toContain("VibeCoding");
-  }, 15_000);
-
-  it("renderiza la sección de KPIs (Total tareas)", async () => {
-    const res = await get("/");
-    expect(res.text).toContain("Total tareas");
-  }, 15_000);
-
-  it("NO muestra el warning de CLICKUP_API_KEY faltante (confirma que está configurada en Vercel)", async () => {
-    const res = await get("/");
+    expect(res.text).not.toContain("Total tareas");
     expect(res.text).not.toContain("CLICKUP_API_KEY no configurada");
   }, 15_000);
 
-  it("no expone stack traces ni errores 500 crudos en el HTML", async () => {
-    const res = await get("/");
+  it("/api/auth/verify rechaza un PIN sin reto previo", async () => {
+    const r = await fetch(`${BASE}/api/auth/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: "000000" }),
+    });
+    expect([401, 429, 503]).toContain(r.status);
+  }, 15_000);
+
+  it("no expone stack traces ni errores 500 crudos en /login", async () => {
+    const res = await get("/login");
     expect(res.text.toLowerCase()).not.toContain("internal server error");
     expect(res.text).not.toContain("at Object.<anonymous>");
   }, 15_000);
