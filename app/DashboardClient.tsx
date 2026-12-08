@@ -9,7 +9,7 @@ interface Task {
 }
 interface Project {
   id: string; name: string; description: string; color: string; icon: string;
-  category: Category; stack: string[]; version: string; build: string;
+  url: string; category: Category; stack: string[]; version: string; build: string;
   commit: string; status: "production" | "wip"; tasks: Task[];
 }
 
@@ -122,6 +122,7 @@ function ProjectTile({ project, selected, onSelect }: {
     : <span>{s.active > 0 ? `${s.active} ${s.active === 1 ? "activa" : "activas"}` : s.total > 0 ? "Al corriente" : "Sin tareas"}</span>;
   const dot = <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: project.status === "production" ? "#30d158" : "#ffd60a" }} />;
   return (
+    <div className="relative">
     <button type="button" onClick={onSelect} aria-pressed={selected}
       className="group w-full text-left rounded-2xl p-3 sm:p-3.5 transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-white/40"
       style={{
@@ -147,6 +148,12 @@ function ProjectTile({ project, selected, onSelect }: {
         <span className="ml-auto font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>{project.version}</span>
       </div>
     </button>
+    <a href={project.url} target="_blank" rel="noopener noreferrer"
+      aria-label={`Abrir ${project.name}`} title={`Abrir ${project.name}`}
+      className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md flex items-center justify-center text-[11px] text-white/45 hover:text-white hover:bg-white/15 outline-none focus-visible:ring-2 focus-visible:ring-white/40">
+      ↗
+    </a>
+    </div>
   );
 }
 
@@ -195,7 +202,13 @@ function ProjectDetail({ project, onClose }: { project: Project; onClose?: () =>
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-bold text-white leading-tight">{project.name}</h2>
+              <h2 className="text-lg font-bold text-white leading-tight">
+                <a href={project.url} target="_blank" rel="noopener noreferrer"
+                  title={`Abrir ${project.name} · ${project.url}`}
+                  className="hover:underline underline-offset-4 decoration-white/40 focus-visible:underline">
+                  {project.name}<span aria-hidden className="ml-1 text-sm text-white/40">↗</span>
+                </a>
+              </h2>
               <StatusPill status={project.status} />
             </div>
             <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.5)" }}>{project.description}</p>
@@ -348,6 +361,11 @@ export default function DashboardClient({ projects, generatedAt }: { projects: P
               <span className="w-1.5 h-1.5 rounded-full bg-[#E5690F]" />
               VibeCoding · zaerohell
               {lastUpdate && <span className="hidden sm:inline">· datos al {lastUpdate}</span>}
+              <button type="button" className="ml-auto px-3 py-1 rounded-lg text-xs hover:bg-white/10"
+                style={{ border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.55)" }}
+                onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }}>
+                Salir
+              </button>
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-none">
               Build in{" "}
