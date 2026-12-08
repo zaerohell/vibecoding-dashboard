@@ -58,6 +58,10 @@ export const PROJECTS = [
     icon:        "🌿",
     repo:        "zaerohell/bienestar-integral-kb",
     url:         "https://bienestar-integral-kb.vercel.app",
+    links:       [
+      { label: "Sitio", url: "https://bienestar-integral-kb.vercel.app" },
+      { label: "Login", url: "https://bienestar-integral-kb.vercel.app/login" },
+    ],
     stack:       ["Next.js 15", "Prisma", "Neon", "Groq"],
     version:     "v1.1.0",
     build:       "20261129",
