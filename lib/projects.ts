@@ -282,6 +282,10 @@ export const PROJECTS = [
     icon:        "🎯",
     repo:        "zaerohell/plan-metas-ti",
     url:         "https://plan-metas-ti.vercel.app",
+    links:       [
+      { label: "Sitio", url: "https://plan-metas-ti.vercel.app" },
+      { label: "Acceso (login)", url: "https://plan-metas-ti.vercel.app/login" },
+    ],
     stack:       ["Next.js 15", "Neon"],
     version:     "v1.0.0",
     build:       "20261129",
@@ -299,6 +303,9 @@ export const PROJECTS = [
     repo:        "zaerohell/ai-enterprise-automation-lab",
     url:         "https://github.com/zaerohell/ai-enterprise-automation-lab",
     links:       [
+      { label: "AI Gateway (Render)", url: "https://ai-lab-gateway.onrender.com" },
+      { label: "ISO 27001 Auditor (Vercel)", url: "https://iso27001-auditor-nine.vercel.app" },
+      { label: "n8n (Render)", url: "https://ai-lab-n8n.onrender.com" },
       { label: "GitHub", url: "https://github.com/zaerohell/ai-enterprise-automation-lab" },
       { label: "n8n (local)", url: "http://127.0.0.1:5678" },
     ],
