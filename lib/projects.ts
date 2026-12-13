@@ -305,6 +305,7 @@ export const PROJECTS = [
     links:       [
       { label: "AI Gateway · estado", url: "https://ai-lab-gateway.onrender.com/health" },
       { label: "n8n (Render)", url: "https://ai-lab-n8n.onrender.com/signin" },
+      { label: "ISO 27001 Auditor · estado", url: "https://iso27001-auditor-nine.vercel.app/health" },
       { label: "GitHub", url: "https://github.com/zaerohell/ai-enterprise-automation-lab" },
       { label: "n8n (local)", url: "http://127.0.0.1:5678" },
     ],
