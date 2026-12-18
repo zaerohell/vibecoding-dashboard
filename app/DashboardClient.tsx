@@ -124,26 +124,27 @@ function ProjectTile({ project, selected, onSelect }: {
   return (
     <div className="relative">
     <button type="button" onClick={onSelect} aria-pressed={selected}
-      className="group w-full text-left rounded-2xl p-3 sm:p-3.5 transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+      className="group w-full text-left rounded-2xl p-3 sm:p-3.5 lg:p-2 transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-white/40"
       style={{
         background: selected ? `linear-gradient(135deg, ${project.color}2e, ${project.color}0d)` : "rgba(255,255,255,0.035)",
         border: `1px solid ${selected ? project.color + "80" : "rgba(255,255,255,0.08)"}`,
       }}>
       <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
+        <div className="w-9 h-9 lg:w-8 lg:h-8 rounded-xl flex items-center justify-center text-lg lg:text-base flex-shrink-0"
           style={{ background: `${project.color}22`, border: `1px solid ${project.color}40` }}>
           {project.icon}
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-white truncate">{project.name}</p>
-          <p className="hidden sm:block text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{project.description}</p>
-          <p className="sm:hidden flex items-center gap-1.5 text-[11px] mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }}>
+          <p className="hidden sm:block lg:hidden text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{project.description}</p>
+          <p className="flex sm:hidden lg:flex items-center gap-1.5 text-[11px] mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }}>
             {dot}{summary}
+            <span className="hidden lg:inline ml-auto font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>{project.version}</span>
           </p>
         </div>
-        <Ring pct={s.pct} color={project.color} size={38} stroke={3} />
+        <Ring pct={s.pct} color={project.color} size={34} stroke={3} />
       </div>
-      <div className="hidden sm:flex items-center gap-2 mt-3 text-[11px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+      <div className="hidden sm:flex lg:hidden items-center gap-2 mt-3 text-[11px]" style={{ color: "rgba(255,255,255,0.45)" }}>
         {dot}{summary}
         <span className="ml-auto font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>{project.version}</span>
       </div>
@@ -365,9 +366,9 @@ export default function DashboardClient({ projects, generatedAt }: { projects: P
     <div className="min-h-screen relative" style={{ fontFamily: "'SF Pro Text', system-ui, -apple-system, sans-serif" }}>
       <Background />
 
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+      <main className="relative z-10 max-w-[1800px] mx-auto px-4 sm:px-6 py-6 lg:py-3">
         {/* Encabezado + métricas */}
-        <div className="flex flex-col xl:flex-row xl:items-end gap-5 mb-6">
+        <div className="flex flex-col xl:flex-row xl:items-end gap-3 mb-3">
           <div className="flex-1">
             <div className="flex items-center gap-2 text-xs font-medium mb-2" style={{ color: "rgba(255,255,255,0.4)" }}>
               <span className="w-1.5 h-1.5 rounded-full bg-[#E5690F]" />
@@ -402,8 +403,8 @@ export default function DashboardClient({ projects, generatedAt }: { projects: P
 
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
           {/* Lista */}
-          <section className="min-w-0 rounded-3xl p-3 sm:p-4" style={glass}>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+          <section className="min-w-0 rounded-3xl p-3 sm:p-4 lg:p-3" style={glass}>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-3 lg:mb-2">
               <div className="flex gap-1 p-1 rounded-xl overflow-x-auto dash-scroll" style={{ background: "rgba(0,0,0,0.25)" }}>
                 {tabs.map(([k, label]) => (
                   <button key={k} type="button" onClick={() => setCategory(k)}
@@ -427,7 +428,7 @@ export default function DashboardClient({ projects, generatedAt }: { projects: P
                 Ningún proyecto coincide con la búsqueda.
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2">
                 {visible.map(p => (
                   <ProjectTile key={p.id} project={p} selected={p.id === selected?.id} onSelect={() => select(p.id)} />
                 ))}
@@ -443,7 +444,7 @@ export default function DashboardClient({ projects, generatedAt }: { projects: P
           )}
         </div>
 
-        <p className="mt-6 text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>
+        <p className="mt-2 text-[11px]" style={{ color: "rgba(255,255,255,0.25)" }}>
           Datos de ClickUp · se actualizan al cambiar una tarea o cada hora
         </p>
       </main>
